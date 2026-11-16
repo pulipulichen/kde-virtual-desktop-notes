@@ -88,17 +88,13 @@ class DesktopIconPickerTests(unittest.TestCase):
         )[0]
         self.assertIn("var shouldClearIcon = root.pendingIconReset", completion)
         self.assertIn("root.pendingIconReset = false", completion)
-        success = re.search(
-            r"if \\(succeeded\\) \\{(?P<body>.*?)\\n\\s*\\} else \\{",
-            completion,
-            re.S,
+        success = completion.split("if (succeeded) {", 1)[1].split(
+            "} else {", 1
+        )[0]
+        self.assertIn(
+            'if (shouldClearIcon)\n                            root.saveCurrentDesktopIcon("", "")',
+            success,
         )
-        self.assertIsNotNone(success)
-        self.assertRegex(
-            success.group("body"),
-            r"if \\(shouldClearIcon\\)\\s+root\\.saveCurrentDesktopIcon\\(\\\"\\\", \\"\\\"\\)",
-        )
-
 
 if __name__ == "__main__":
     unittest.main()
