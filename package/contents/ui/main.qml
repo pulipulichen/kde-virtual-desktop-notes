@@ -22,6 +22,8 @@ Item {
     // Stage edits until the KWin rename succeeds; Cancel/failure must not save notes.
     property bool pendingNoteSave: false
     property string pendingNoteDraft: ""
+    // Clear the selected icon only after the requested KWin rename succeeds.
+    property bool pendingIconReset: false
 
     // Color overrides persist by desktop ID; default pairs follow desktop order.
     readonly property var desktopColors: {
@@ -79,8 +81,10 @@ Item {
                 var targetUnchanged = root.desktopKey === root.pendingRenameKey
                 var shouldSaveNote = root.pendingNoteSave
                 var noteDraft = root.pendingNoteDraft
+                var shouldClearIcon = root.pendingIconReset
                 root.pendingNoteSave = false
                 root.pendingNoteDraft = ""
+                root.pendingIconReset = false
                 root.renamePending = false
                 root.pendingRenameCommand = ""
                 root.pendingRenameKey = ""
@@ -88,6 +92,8 @@ Item {
                     if (succeeded) {
                         if (shouldSaveNote)
                             root.saveNote(noteDraft)
+                        if (shouldClearIcon)
+                            root.saveCurrentDesktopIcon("", "")
                         root.finishEditing()
                     } else {
                         var details = String(data["stderr"] || "").trim()
@@ -192,7 +198,7 @@ Item {
         plasmoid.expanded = false
     }
 
-    function submitDesktopRename(rawName, forceUpdate, noteDraft) {
+    function submitDesktopRename(rawName, forceUpdate, noteDraft, clearIcon) {
         if ((!renamingDesktop && !editing) || renamePending)
             return
         var name = String(rawName).replace(/[\r\n]+/g, " ").trim()
@@ -216,13 +222,14 @@ Item {
         pendingRenameCommand = command
         pendingNoteSave = noteDraft !== undefined
         pendingNoteDraft = pendingNoteSave ? normalizeNote(noteDraft) : ""
+        pendingIconReset = clearIcon === true
         renamePending = true
         renameError = ""
         helperSource.connectSource(command)
     }
 
     function resetDesktopName() {
-        submitDesktopRename(defaultDesktopName, true)
+        submitDesktopRename(defaultDesktopName, true, undefined, true)
     }
 
     // The quick palette uses the same persistent per-ID KConfig map as Appearance.
