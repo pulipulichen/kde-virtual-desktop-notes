@@ -71,5 +71,34 @@ class DesktopIconPickerTests(unittest.TestCase):
         self.assertNotIn('name="notes"', XML)
 
 
+    def test_reset_clears_icon_only_after_successful_name_reset(self):
+        self.assertIn("property bool pendingIconReset: false", MAIN)
+        self.assertIn(
+            "function submitDesktopRename(rawName, forceUpdate, noteDraft, clearIcon)",
+            MAIN,
+        )
+        self.assertIn("pendingIconReset = clearIcon === true", MAIN)
+        self.assertIn(
+            "submitDesktopRename(defaultDesktopName, true, undefined, true)",
+            MAIN,
+        )
+
+        completion = MAIN.split("onNewData: {", 1)[1].split(
+            "TaskManager.VirtualDesktopInfo", 1
+        )[0]
+        self.assertIn("var shouldClearIcon = root.pendingIconReset", completion)
+        self.assertIn("root.pendingIconReset = false", completion)
+        success = re.search(
+            r"if \\(succeeded\\) \\{(?P<body>.*?)\\n\\s*\\} else \\{",
+            completion,
+            re.S,
+        )
+        self.assertIsNotNone(success)
+        self.assertRegex(
+            success.group("body"),
+            r"if \\(shouldClearIcon\\)\\s+root\\.saveCurrentDesktopIcon\\(\\\"\\\", \\"\\\"\\)",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
