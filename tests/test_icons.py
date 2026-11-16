@@ -95,6 +95,8 @@ class DesktopIconPickerTests(unittest.TestCase):
             'if (shouldClearIcon)\n                            root.saveCurrentDesktopIcon("", "")',
             success,
         )
+        failure = completion.split("} else {", 1)[1]
+        self.assertNotIn('root.saveCurrentDesktopIcon("", "")', failure)
 
 if __name__ == "__main__":
     unittest.main()
