@@ -3,6 +3,7 @@ import QtQuick.Controls 2.15 as Controls
 import QtQuick.Layouts 1.15
 import org.kde.taskmanager 0.1 as TaskManager
 import org.kde.plasma.core 2.0 as PlasmaCore
+import org.kde.plasma.plasmoid 2.0
 import "DesktopPalette.js" as DesktopPalette
 
 ColumnLayout {
@@ -25,6 +26,17 @@ ColumnLayout {
     property string resetAllCommand: ""
     property int resetAllCount: 0
     property string resetAllMessage: ""
+    property bool resetAllFailed: false
+
+    // Until this project has translation catalogs, provide the four languages
+    // for this feature using Qt UI language (or locale as a fallback).
+    function resetText(en, tw, cn, ja) {
+        var lang = String(Qt.uiLanguage || Qt.locale().name).replace(/-/g, "_").toLowerCase()
+        if (/^zh_(tw|hk|mo|hant)(_|$)/.test(lang)) return tw
+        if (/^zh(_|$)/.test(lang)) return cn
+        if (/^ja(_|$)/.test(lang)) return ja
+        return en
+    }
 
     readonly property var desktopChoices: {
         var choices = []
@@ -79,19 +91,52 @@ ColumnLayout {
         onNewData: {
             if (sourceName === settings.resetAllCommand) {
                 var succeeded = Number(data["exit code"]) === 0
-                settings.resetAllPending = false
                 settings.resetAllCommand = ""
+                settings.resetAllFailed = !succeeded
                 if (succeeded) {
-                    settings.resetAllMessage = qsTr("Reset %1 virtual desktop name(s).")
-                            .arg(settings.resetAllCount)
+                    // Commit directly to the live applet configuration, not a
+                    // cfg_ draft. Apply/Cancel must not revert this operation.
+                    // Only clear icons after every KWin rename succeeds.
+                    try {
+                        plasmoid.configuration.desktopIcons = "{}"
+                        if (String(plasmoid.configuration.desktopIcons) !== "{}")
+                            throw new Error("desktopIcons")
+                        settings.resetAllMessage = settings.resetText(
+                            qsTr("Reset %1 virtual desktop name(s) and cleared all icons."),
+                            "已重設 %1 個虛擬桌面名稱並清除所有圖示。",
+                            "已重置 %1 个虚拟桌面名称并清除所有图标。",
+                            "%1 個の仮想デスクトップ名をリセットし、すべてのアイコンを消去しました。").arg(settings.resetAllCount)
+                    } catch (error) {
+                        settings.resetAllFailed = true
+                        settings.resetAllMessage = settings.resetText(
+                            qsTr("Names were reset, but icons could not be cleared."),
+                            "名稱已重設，但無法清除圖示。",
+                            "名称已重置，但无法清除图标。",
+                            "名前はリセットされましたが、アイコンを消去できませんでした。")
+                    }
                 } else {
                     var error = String(data["stderr"] || "").trim()
-                    settings.resetAllMessage = error.length
-                            ? qsTr("Could not reset all desktop names: %1").arg(error)
-                            : qsTr("Could not reset all desktop names.")
+                    settings.resetAllMessage = settings.resetText(
+                        qsTr("Could not reset all desktop names. Some names may have changed; icons were kept."),
+                        "無法重設所有桌面名稱。部分名稱可能已變更；圖示已保留。",
+                        "无法重置所有桌面名称。部分名称可能已更改；图标已保留。",
+                        "すべての名前をリセットできませんでした。一部の名前は変更された可能性があります。アイコンは保持されました。")
+                    if (error.length)
+                        settings.resetAllMessage += "\n" + error
                 }
+                settings.resetAllPending = false
+                resetNamesConfirmation.close()
             }
             disconnectSource(sourceName)
+        }
+    }
+
+    // Keep the configuration page alive while the modal batch is running.
+    Connections {
+        target: configDialog
+        function onClosing(event) {
+            if (settings.resetAllPending)
+                event.accepted = false
         }
     }
 
@@ -117,7 +162,10 @@ ColumnLayout {
         // Capture the current ordered IDs (numeric on X11, UUIDs on Wayland).
         var ids = desktopInfo.desktopIds || []
         if (!ids.length) {
-            resetAllMessage = qsTr("No virtual desktops were found.")
+            resetAllFailed = true
+            resetAllMessage = resetText(qsTr("No virtual desktops were found."),
+                "找不到虛擬桌面。", "找不到虚拟桌面。", "仮想デスクトップが見つかりません。")
+            resetNamesConfirmation.close()
             return
         }
         var args = []
@@ -127,11 +175,16 @@ ColumnLayout {
         }
         var command = helperCommand("reset-all", args)
         if (!command) {
-            resetAllMessage = qsTr("Cannot locate the KDE virtual desktop helper.")
+            resetAllFailed = true
+            resetAllMessage = resetText(qsTr("Cannot locate the KDE virtual desktop helper."),
+                "找不到 KDE 虛擬桌面輔助程式。", "找不到 KDE 虚拟桌面辅助程序。",
+                "KDE 仮想デスクトップのヘルパーが見つかりません。")
+            resetNamesConfirmation.close()
             return
         }
         resetAllCount = ids.length
         resetAllMessage = ""
+        resetAllFailed = false
         resetAllCommand = command
         resetAllPending = true
         resetSource.connectSource(command)
@@ -258,36 +311,88 @@ ColumnLayout {
         enabled: !nameOnly.checked
     }
 
+    Controls.Label {
+        text: settings.resetText(qsTr("Virtual desktop names"),
+            "虛擬桌面名稱", "虚拟桌面名称", "仮想デスクトップ名")
+        font.bold: true
+    }
+
     Controls.Button {
-        text: settings.resetAllPending
-                ? qsTr("Resetting desktop names…")
-                : qsTr("Reset all virtual desktop names…")
+        icon.name: "edit-reset"
+        text: settings.resetText(qsTr("Reset all virtual desktop names…"),
+            "重設所有虛擬桌面名稱…", "重置所有虚拟桌面名称…", "すべての仮想デスクトップ名をリセット…")
         enabled: !settings.resetAllPending && (desktopInfo.desktopIds || []).length > 0
         onClicked: resetNamesConfirmation.open()
+    }
+
+    Controls.Label {
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        text: settings.resetText(qsTr("Restore names to Desktop 1, Desktop 2, and so on, and clear all icons. Notes and colors are kept."),
+            "將名稱還原為 Desktop 1、Desktop 2 等，並清除所有圖示。保留筆記與配色。",
+            "将名称还原为 Desktop 1、Desktop 2 等，并清除所有图标。保留笔记和配色。",
+            "名前を Desktop 1、Desktop 2 などに戻し、すべてのアイコンを消去します。メモと配色は保持されます。")
     }
 
     Controls.Label {
         visible: settings.resetAllMessage.length > 0
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
+        color: settings.resetAllFailed ? PlasmaCore.Theme.negativeTextColor : palette.text
         text: settings.resetAllMessage
     }
 
     Controls.Dialog {
         id: resetNamesConfirmation
+        parent: Controls.Overlay.overlay
         modal: true
         focus: true
-        width: Math.min(460, settings.width)
-        x: (settings.width - width) / 2
-        y: Math.max(0, (settings.height - height) / 2)
-        title: qsTr("Reset all virtual desktop names?")
-        standardButtons: Controls.Dialog.Yes | Controls.Dialog.Cancel
-        onAccepted: settings.resetAllDesktopNames()
+        width: Math.min(460, Math.max(0, parent.width - 24))
+        x: (parent.width - width) / 2
+        y: Math.max(0, (parent.height - height) / 2)
+        closePolicy: settings.resetAllPending ? Controls.Popup.NoAutoClose : Controls.Popup.CloseOnEscape
+        title: settings.resetText(qsTr("Reset all virtual desktop names?"),
+            "重設所有虛擬桌面名稱？", "重置所有虚拟桌面名称？", "すべての仮想デスクトップ名をリセットしますか？")
+        onOpened: cancelResetButton.forceActiveFocus()
 
-        contentItem: Controls.Label {
-            wrapMode: Text.WordWrap
-            text: qsTr("Rename all %1 existing virtual desktops to Desktop 1, Desktop 2, and so on? This takes effect immediately and will not change your notes, icons, or colors.")
-                    .arg((desktopInfo.desktopIds || []).length)
+        contentItem: ColumnLayout {
+            spacing: 12
+            Controls.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: settings.resetText(
+                    qsTr("Reset all %1 existing virtual desktops to Desktop 1, Desktop 2, and so on, and clear all icons? This takes effect immediately. Notes and colors will not change."),
+                    "將目前 %1 個虛擬桌面名稱還原為 Desktop 1、Desktop 2 等，並清除所有圖示？此操作立即生效，不影響筆記與配色。",
+                    "将当前 %1 个虚拟桌面名称还原为 Desktop 1、Desktop 2 等，并清除所有图标？此操作立即生效，不影响笔记和配色。",
+                    "現在の %1 個の仮想デスクトップ名を Desktop 1、Desktop 2 などに戻し、すべてのアイコンを消去しますか？すぐに反映され、メモと配色は変更されません。").arg((desktopInfo.desktopIds || []).length)
+            }
+            Controls.BusyIndicator {
+                visible: settings.resetAllPending
+                running: visible
+                Layout.alignment: Qt.AlignHCenter
+            }
+            Controls.Label {
+                visible: settings.resetAllPending
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: settings.resetText(qsTr("Resetting desktop names…"),
+                    "正在重設桌面名稱…", "正在重置桌面名称…", "デスクトップ名をリセット中…")
+            }
+        }
+        footer: Controls.DialogButtonBox {
+            Controls.Button {
+                id: cancelResetButton
+                text: settings.resetText(qsTr("Cancel"), "取消", "取消", "キャンセル")
+                enabled: !settings.resetAllPending
+                Controls.DialogButtonBox.buttonRole: Controls.DialogButtonBox.RejectRole
+            }
+            Controls.Button {
+                text: settings.resetText(qsTr("Reset All Names"), "重設所有名稱", "重置所有名称", "すべての名前をリセット")
+                icon.name: "edit-reset"
+                enabled: !settings.resetAllPending
+                Controls.DialogButtonBox.buttonRole: Controls.DialogButtonBox.ActionRole
+                onClicked: settings.resetAllDesktopNames()
+            }
         }
     }
 

@@ -25,7 +25,7 @@ class DesktopPaletteTests(unittest.TestCase):
             PALETTE
         )
         self.assertEqual(len(pairs), 16)
-        self.assertEqual(len(set(pairs)), 8)
+        self.assertEqual(len(set(pairs)), 16)
         self.assertEqual(len({bg for _, _, bg in pairs}), 16)
         for name, fg, bg in pairs:
             l1, l2 = luminance(fg), luminance(bg)
@@ -72,7 +72,7 @@ class DesktopPaletteTests(unittest.TestCase):
     def test_rename_reset_remains_independent(self):
         self.assertIn("function resetDesktopName()", MAIN)
         self.assertIn("function restoreAutomaticColors()", MAIN)
-        self.assertIn("submitDesktopRename(defaultDesktopName, true)", MAIN)
+        self.assertIn("submitDesktopRename(defaultDesktopName, true, undefined, true)", MAIN)
         self.assertIn("onAutomaticRequested: root.restoreAutomaticColors()", MAIN)
         self.assertIn('text: qsTr("Automatic colors")', DIALOG)
         self.assertNotIn('text: qsTr("Color combinations")', MAIN)

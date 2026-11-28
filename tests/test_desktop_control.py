@@ -73,7 +73,7 @@ class DesktopControlTests(unittest.TestCase):
         result = self.run_helper("reset-all", "1", "1", "2", "2", "3", "3")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Reset 3 desktop name(s).", result.stdout)
-        items = self.log.read_bytes().split(b"\\0")
+        items = self.log.read_bytes().split(b"\0")
         for number in (1, 2, 3):
             with self.subTest(desktop=number):
                 self.assertIn(f"string:Desktop {number}".encode(), items)
@@ -83,7 +83,7 @@ class DesktopControlTests(unittest.TestCase):
     def test_reset_all_names_wayland_uses_ids_not_ordinals(self):
         result = self.run_helper("reset-all", "uuid-abc", "1", "uuid-def", "2")
         self.assertEqual(result.returncode, 0, result.stderr)
-        items = self.log.read_bytes().split(b"\\0")
+        items = self.log.read_bytes().split(b"\0")
         self.assertIn(b"string:uuid-abc", items)
         self.assertIn(b"string:uuid-def", items)
         self.assertIn(b"string:Desktop 1", items)
@@ -115,7 +115,7 @@ class DesktopControlTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("Failed to reset Desktop 2", result.stderr)
         self.assertIn("Unable to reset 1 virtual desktop name", result.stderr)
-        items = self.log.read_bytes().split(b"\\0")
+        items = self.log.read_bytes().split(b"\0")
         self.assertIn(b"string:Desktop 1", items)
         self.assertIn(b"string:Desktop 2", items)
         self.assertIn(b"string:Desktop 3", items)
@@ -123,11 +123,28 @@ class DesktopControlTests(unittest.TestCase):
         self.assertIn(b"Name_1", items)
         self.assertIn(b"Name_3", items)
 
-    def test_appearance_settings_reset_is_confirmed_and_does_not_touch_prefs(self):
+    def test_appearance_settings_reset_is_confirmed_and_preserves_unrelated_prefs(self):
         qml = (ROOT / "package/contents/ui/configGeneral.qml").read_text(encoding="utf-8")
         self.assertIn('qsTr("Reset all virtual desktop names…")', qml)
         self.assertIn('id: resetNamesConfirmation', qml)
-        self.assertIn('standardButtons: Controls.Dialog.Yes | Controls.Dialog.Cancel', qml)
+        self.assertIn('Controls.DialogButtonBox.RejectRole', qml)
+        self.assertIn('Controls.DialogButtonBox.ActionRole', qml)
+        self.assertIn('onClicked: resetNamesConfirmation.open()', qml)
+        self.assertIn('onClicked: settings.resetAllDesktopNames()', qml)
+        self.assertIn('icon.name: "edit-reset"', qml)
+        self.assertLess(qml.index('qsTr("Virtual desktop names")'),
+                        qml.index('qsTr("Colors for virtual desktop")'))
+        self.assertIn('Controls.Popup.NoAutoClose', qml)
+        self.assertIn('function onClosing(event)', qml)
+        completion = qml.split('onNewData: {', 1)[1].split('function shellQuote', 1)[0]
+        success = completion.split('if (succeeded) {', 1)[1].split('} else {', 1)[0]
+        failure = completion.split('} else {', 1)[1]
+        self.assertIn('plasmoid.configuration.desktopIcons = "{}"', success)
+        self.assertNotIn('plasmoid.configuration.desktopIcons =', failure)
+        self.assertNotIn('cfg_desktopIcons', qml)
+        self.assertNotIn('desktopColors =', completion)
+        self.assertNotIn('notesByDesktop', completion)
+        self.assertIn('icons were kept', failure)
         self.assertIn('helperCommand("reset-all", args)', qml)
         self.assertIn('engine: "executable"', qml)
         self.assertIn('args.push(String(ids[i]))', qml)
@@ -141,15 +158,15 @@ class DesktopControlTests(unittest.TestCase):
         self.assertIn('function action_openDesktopSettings()', qml)
         self.assertIn('org.kde.plasma.core 2.0 as PlasmaCore', qml)
         self.assertIn('id: desktopNameEditor', qml)
-        self.assertIn('root.submitDesktopRename(text)', qml)
+        self.assertIn('onAccepted: root.submitDesktopRename(', qml)
         self.assertIn('function resetDesktopName()', qml)
-        self.assertIn('submitDesktopRename(defaultDesktopName, true)', qml)
+        self.assertIn('submitDesktopRename(defaultDesktopName, true, undefined, true)', qml)
         self.assertIn('onClicked: root.resetDesktopName()', qml)
         self.assertIn('placeholderText: root.defaultDesktopName', qml)
         self.assertIn('readonly property string defaultDesktopName: "Desktop "', qml)
         self.assertIn('Plasmoid.fullRepresentation: FocusScope', qml)
         self.assertIn('id: editPopup', qml)
-        self.assertIn('root.saveNote(noteEditor.text)', qml)
+        self.assertIn('root.saveNote(noteDraft)', qml)
         self.assertIn('root.startEditingNote()', qml)
         self.assertIn('plasmoid.expanded = true', qml)
 
