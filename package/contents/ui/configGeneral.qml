@@ -361,10 +361,10 @@ ColumnLayout {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 text: settings.resetText(
-                    qsTr("Reset all %1 existing virtual desktops to Desktop 1, Desktop 2, and so on, and clear all icons? This takes effect immediately. Notes and colors will not change."),
-                    "將目前 %1 個虛擬桌面名稱還原為 Desktop 1、Desktop 2 等，並清除所有圖示？此操作立即生效，不影響筆記與配色。",
-                    "将当前 %1 个虚拟桌面名称还原为 Desktop 1、Desktop 2 等，并清除所有图标？此操作立即生效，不影响笔记和配色。",
-                    "現在の %1 個の仮想デスクトップ名を Desktop 1、Desktop 2 などに戻し、すべてのアイコンを消去しますか？すぐに反映され、メモと配色は変更されません。").arg((desktopInfo.desktopIds || []).length)
+                    qsTr("Reset all existing virtual desktop names to Desktop 1, Desktop 2, and so on, and clear all icons? This takes effect immediately. Notes and colors will not change."),
+                    "將所有虛擬桌面名稱還原為 Desktop 1、Desktop 2 等，並清除所有圖示？此操作立即生效，不影響筆記與配色。",
+                    "将所有虚拟桌面名称还原为 Desktop 1、Desktop 2 等，并清除所有图标？此操作立即生效，不影响笔记和配色。",
+                    "すべての仮想デスクトップ名を Desktop 1、Desktop 2 などに戻し、すべてのアイコンを消去しますか？すぐに反映され、メモと配色は変更されません。")
             }
             Controls.BusyIndicator {
                 visible: settings.resetAllPending
