@@ -198,6 +198,17 @@ Item {
         plasmoid.expanded = false
     }
 
+    function openAdvancedSettings() {
+        if (renamePending)
+            return
+        var configureAction = plasmoid.action("configure")
+        if (!configureAction || !configureAction.enabled)
+            return
+        // Opening settings is not a Rename/Done operation. Discard text drafts.
+        finishEditing()
+        configureAction.trigger()
+    }
+
     function submitDesktopRename(rawName, forceUpdate, noteDraft, clearIcon) {
         if ((!renamingDesktop && !editing) || renamePending)
             return
@@ -456,14 +467,14 @@ Item {
     // therefore associated with the popup instead of a panel sub-item.
     Plasmoid.fullRepresentation: FocusScope {
         id: editPopup
-        Layout.minimumWidth: colorDialog.opened || iconDialog.opened ? 430 : 300
-        Layout.preferredWidth: colorDialog.opened || iconDialog.opened ? 440 : 340
+        Layout.minimumWidth: colorDialog.opened || iconDialog.opened ? 430 : Math.max(300, headerRow.implicitWidth + 24)
+        Layout.preferredWidth: colorDialog.opened || iconDialog.opened ? 440 : Math.max(380, headerRow.implicitWidth + 24)
         Layout.maximumWidth: 500
         // Keep each modal inside Plasma's anchored popup, with room for grids.
         Layout.minimumHeight: colorDialog.opened || iconDialog.opened
-                              ? 520 : (plasmoid.configuration.desktopNameOnly ? 135 : 235)
+                              ? 520 : (plasmoid.configuration.desktopNameOnly ? 150 : 250)
         Layout.preferredHeight: colorDialog.opened || iconDialog.opened
-                                ? 540 : (plasmoid.configuration.desktopNameOnly ? 150 : 255)
+                                ? 540 : (plasmoid.configuration.desktopNameOnly ? 165 : 270)
 
         function focusEditor() {
             if (!visible || !plasmoid.expanded)
@@ -505,12 +516,26 @@ Item {
             anchors.margins: 12
             spacing: 8
 
-            PlasmaComponents3.Label {
+            RowLayout {
+                id: headerRow
                 Layout.fillWidth: true
-                text: qsTr("Rename virtual desktop")
-                font.bold: true
-                // Follow the active Plasma popup palette in light and dark modes.
-                color: PlasmaCore.Theme.textColor
+                spacing: 8
+
+                PlasmaComponents3.Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Rename virtual desktop")
+                    font.bold: true
+                    color: PlasmaCore.Theme.textColor
+                    elide: Text.ElideRight
+                }
+
+                PlasmaComponents3.Button {
+                    id: advancedSettingsButton
+                    text: qsTr("Advanced settings…")
+                    icon.name: "configure"
+                    enabled: !root.renamePending
+                    onClicked: root.openAdvancedSettings()
+                }
             }
 
             RowLayout {
