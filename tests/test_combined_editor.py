@@ -48,6 +48,21 @@ class CombinedEditorTests(unittest.TestCase):
         self.assertIn("desktopNameEditor.text = root.desktopName", self.main)
         self.assertIn("noteEditor.text = root.currentNote", self.main)
 
+    def test_advanced_settings_uses_native_configure_without_submitting_drafts(self):
+        self.assertRegex(
+            self.main,
+            r'function openAdvancedSettings\(\) \{\s+if \(renamePending\)'
+            r'\s+return\s+var configureAction = plasmoid.action\("configure"\)'
+            r'\s+if \(!configureAction \|\| !configureAction.enabled\)\s+return'
+            r'\s+//[^\n]*\n\s+finishEditing\(\)\s+configureAction.trigger\(\)\s+\}',
+        )
+        self.assertRegex(
+            self.main,
+            r'id: advancedSettingsButton\s+text: qsTr\("Advanced settings…"\)'
+            r'\s+icon.name: "configure"\s+enabled: !root.renamePending'
+            r'\s+onClicked: root.openAdvancedSettings\(\)',
+        )
+
     def test_save_stages_note_until_rename_succeeds(self):
         self.assertIn("pendingNoteSave = noteDraft !== undefined", self.main)
         self.assertIn("pendingNoteDraft = pendingNoteSave", self.main)
