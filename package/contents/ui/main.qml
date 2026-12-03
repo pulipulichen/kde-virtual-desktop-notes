@@ -24,6 +24,8 @@ Item {
     property string pendingNoteDraft: ""
     // Clear the selected icon only after the requested KWin rename succeeds.
     property bool pendingIconReset: false
+    property string autoResetCommand: ""
+    property int autoResetStartupWaitAttempts: 0
 
     // Color overrides persist by desktop ID; default pairs follow desktop order.
     readonly property var desktopColors: {
@@ -106,8 +108,53 @@ Item {
         }
     }
 
+    PlasmaCore.DataSource {
+        id: autoResetSource
+        engine: "executable"
+        connectedSources: []
+        onNewData: {
+            if (sourceName === root.autoResetCommand) {
+                var exitCode = Number(data["exit code"])
+                if (exitCode !== 0) {
+                    var details = String(data["stderr"] || "").trim()
+                    console.warn("Virtual Desktop Notes: automatic desktop-name reset failed: "
+                                 + (details.length ? details : "exit code " + exitCode))
+                }
+                root.autoResetCommand = ""
+            }
+            disconnectSource(sourceName)
+        }
+    }
+
     TaskManager.VirtualDesktopInfo {
         id: desktopInfo
+    }
+
+    // Wait for TaskManager's ordered desktop IDs/names before calling the helper.
+    // The helper then waits for KWin D-Bus and enforces a session-wide one-time guard.
+    Timer {
+        id: autoResetReadinessTimer
+        interval: 1000
+        repeat: true
+        onTriggered: {
+            if (!plasmoid.configuration.autoResetDesktopNames) {
+                stop()
+                root.launchAutomaticResetCheck(false, [])
+                return
+            }
+            var ids = desktopInfo.desktopIds || []
+            var names = desktopInfo.desktopNames || []
+            if (ids.length === 0 || names.length < ids.length) {
+                root.autoResetStartupWaitAttempts += 1
+                if (root.autoResetStartupWaitAttempts >= 90) {
+                    stop()
+                    console.warn("Virtual Desktop Notes: virtual desktop information was not ready; automatic reset was not attempted.")
+                }
+                return
+            }
+            stop()
+            root.launchAutomaticResetCheck(true, ids)
+        }
     }
 
     readonly property string desktopKey: {
@@ -168,6 +215,34 @@ Item {
         for (var i = 0; i < args.length; i++)
             command += " " + shellQuote(args[i])
         return command
+    }
+
+    function launchAutomaticResetCheck(enabled, ids) {
+        if (autoResetCommand.length)
+            return
+        var args = [enabled ? "enabled" : "disabled"]
+        if (enabled) {
+            if (!ids || ids.length === 0) {
+                console.warn("Virtual Desktop Notes: automatic reset has no virtual desktop IDs.")
+                return
+            }
+            for (var i = 0; i < ids.length; i++) {
+                var desktopId = String(ids[i])
+                if (!desktopId || desktopId === "undefined" || desktopId === "null") {
+                    console.warn("Virtual Desktop Notes: automatic reset received an invalid desktop ID.")
+                    return
+                }
+                args.push(desktopId)
+                args.push(String(i + 1))
+            }
+        }
+        var command = helperCommand("auto-reset-check", args)
+        if (!command) {
+            console.warn("Virtual Desktop Notes: cannot locate the automatic-reset helper.")
+            return
+        }
+        autoResetCommand = command
+        autoResetSource.connectSource(command)
     }
 
     // Always edit in Plasma's own anchored popup window instead of the
@@ -316,6 +391,10 @@ Item {
         loadNote()
         Plasmoid.setAction("renameDesktop", qsTr("Rename current virtual desktop"), "edit-rename")
         Plasmoid.setAction("openDesktopSettings", qsTr("Open virtual desktop settings"), "preferences-desktop-virtual")
+        if (plasmoid.configuration.autoResetDesktopNames)
+            autoResetReadinessTimer.start()
+        else
+            launchAutomaticResetCheck(false, [])
     }
 
     Plasmoid.preferredRepresentation: Plasmoid.compactRepresentation

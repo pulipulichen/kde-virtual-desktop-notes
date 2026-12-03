@@ -13,6 +13,7 @@ ColumnLayout {
     property alias cfg_noteWidth: widthSpin.value
     property alias cfg_showDesktopName: showName.checked
     property alias cfg_desktopNameOnly: nameOnly.checked
+    property alias cfg_autoResetDesktopNames: autoResetDesktopNames.checked
     // Persist only visual overrides, not session-only note content.
     property string cfg_desktopColors: "{}"
 
@@ -315,6 +316,25 @@ ColumnLayout {
         text: settings.resetText(qsTr("Virtual desktop names"),
             "虛擬桌面名稱", "虚拟桌面名称", "仮想デスクトップ名")
         font.bold: true
+    }
+
+    Controls.CheckBox {
+        id: autoResetDesktopNames
+        text: settings.resetText(qsTr("Automatically reset virtual desktop names at Plasma startup"),
+            "在 Plasma 啟動時自動重設虛擬桌面名稱",
+            "在 Plasma 启动时自动重置虚拟桌面名称",
+            "Plasma 起動時に仮想デスクトップ名を自動的にリセット")
+        checked: false
+    }
+
+    Controls.Label {
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        text: settings.resetText(
+            qsTr("When enabled, reset all desktop names to Desktop 1, Desktop 2, and so on once at the start of the next login session. Changing this setting does not reset names immediately."),
+            "啟用後，從下一次登入開始，每次登入時只重設一次桌面名稱為 Desktop 1、Desktop 2 等。變更此設定不會立即重設名稱。",
+            "启用后，从下次登录开始，每次登录时仅重置一次桌面名称为 Desktop 1、Desktop 2 等。更改此设置不会立即重置名称。",
+            "有効にすると、次回のログインセッション開始時に一度だけ、デスクトップ名を Desktop 1、Desktop 2 などにリセットします。この設定を変更しても、名前はすぐにはリセットされません。")
     }
 
     Controls.Button {

@@ -24,5 +24,9 @@
             <label>Per-desktop emoji or KDE icons as JSON</label>
             <default>{}</default>
         </entry>
+        <entry name="autoResetDesktopNames" type="Bool">
+            <label>Automatically reset virtual desktop names at Plasma startup</label>
+            <default>false</default>
+        </entry>
     </group>
 </kcfg>
